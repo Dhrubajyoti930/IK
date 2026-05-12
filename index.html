@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IK Geometry Focus</title>
+    <style>
+        body { 
+            margin: 0; 
+            background: #000; 
+            color: #fff; 
+            font-family: 'Courier New', monospace; 
+            overflow: hidden; 
+        }
+        canvas { 
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: crosshair;
+        }
+        .instructions {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="instructions">
+        [INVERSE KINEMATICS]<br>
+        θ: Target Heading<br>
+        α: Shoulder Offset<br>
+        β: Interior Elbow
+    </div>
+    <canvas id="ikCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('ikCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const L1 = 180; 
+    const L2 = 140; 
+    let base, target;
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        base = { x: canvas.width / 2, y: canvas.height * 0.6 };
+        target = { x: base.x + 100, y: base.y - 100 };
+    }
+
+    window.addEventListener('mousemove', e => {
+        target.x = e.clientX;
+        target.y = e.clientY;
+    });
+
+    function render() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // 1. Core Calculations
+        const dx = target.x - base.x;
+        const dy = target.y - base.y;
+        const d = Math.min(Math.sqrt(dx*dx + dy*dy), L1 + L2 - 1);
+        
+        const θ = Math.atan2(dy, dx);
+        const α = Math.acos(Math.max(-1, Math.min(1, (L1*L1 + d*d - L2*L2)/(2*L1*d))));
+        const β = Math.acos(Math.max(-1, Math.min(1, (L1*L1 + L2*L2 - d*d)/(2*L1*L2))));
+
+        const sAngle = θ - α;
+        const elbow = { 
+            x: base.x + Math.cos(sAngle) * L1, 
+            y: base.y + Math.sin(sAngle) * L1 
+        };
+        const eAngleAbs = sAngle + (Math.PI - β);
+        const end = { 
+            x: elbow.x + Math.cos(eAngleAbs) * L2, 
+            y: elbow.y + Math.sin(eAngleAbs) * L2 
+        };
+
+        // 2. Draw Arm
+        ctx.strokeStyle = "#fff"; 
+        ctx.lineWidth = 5;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(base.x, base.y);
+        ctx.lineTo(elbow.x, elbow.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+
+        // 3. Draw Geometry Arcs
+        ctx.lineWidth = 1;
+        ctx.font = "14px monospace";
+        ctx.fillStyle = "#fff";
+
+        // θ Arc (Base to Target)
+        ctx.beginPath(); 
+        ctx.arc(base.x, base.y, 40, 0, θ, θ < 0); 
+        ctx.stroke();
+        ctx.fillText("θ", base.x + 45 * Math.cos(θ/2), base.y + 45 * Math.sin(θ/2));
+
+        // α Arc (Shoulder Internal)
+        ctx.beginPath(); 
+        ctx.arc(base.x, base.y, 55, θ, sAngle, true); 
+        ctx.stroke();
+        ctx.fillText("α", base.x + 65 * Math.cos(θ - α/2), base.y + 65 * Math.sin(θ - α/2));
+
+        // β Arc (The Interior Elbow)
+        const vToBase = Math.atan2(base.y - elbow.y, base.x - elbow.x);
+        const vToHand = Math.atan2(end.y - elbow.y, end.x - elbow.x);
+        let diff = vToHand - vToBase;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+
+        ctx.beginPath();
+        ctx.arc(elbow.x, elbow.y, 30, vToBase, vToBase + diff, diff < 0); 
+        ctx.stroke();
+        ctx.fillText("β", elbow.x + 45 * Math.cos(vToBase + diff/2), elbow.y + 45 * Math.sin(vToBase + diff/2));
+
+        // 4. Draw Joints
+        ctx.fillStyle = "#fff";
+        [base, elbow, end].forEach(p => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        requestAnimationFrame(render);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+    render();
+</script>
+</body>
+</html>
